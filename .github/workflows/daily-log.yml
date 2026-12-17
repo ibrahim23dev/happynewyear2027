@@ -1,0 +1,40 @@
+name: Daily Go log
+on:
+  schedule:
+    - cron: '17 15 * * *' # 23:17 Kuala Lumpur
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: daily-go-log
+jobs:
+  log:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Record today's Go activity
+        env:
+          TZ: Asia/Kuala_Lumpur
+          EMAIL: ${{ vars.GH_NOREPLY_EMAIL }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$EMAIL" =~ ^([0-9]+\+)?ibrahim23dev@users\.noreply\.github\.com$ ]]; then
+            echo "::error::Set GH_NOREPLY_EMAIL to your GitHub noreply email in repository Actions variables."
+            exit 1
+          fi
+          day=$(date +%F)
+          log="practice-log/$day.md"
+          if [[ -e "$log" ]]; then
+            echo "Already logged $day"
+            exit 0
+          fi
+          count=$(git log --no-merges --format=%ad --date=format-local:%F -- '*.go' | awk -v day="$day" '$0==day {n++} END {print n+0}')
+          mkdir -p practice-log
+          printf '# Go practice log · %s\n\nAutomated snapshot at %s (Malaysia time).\n\nGo commits on main by all authors, excluding merges: %s\n' "$day" "$(date +%R)" "$count" > "$log"
+          git config user.name 'ibrahim23dev'
+          git config user.email "$EMAIL"
+          git add -- "$log"
+          GIT_COMMITTER_NAME='github-actions[bot]' GIT_COMMITTER_EMAIL='41898282+github-actions[bot]@users.noreply.github.com' git commit -m "chore: automated Go activity log for $day"
+          git push origin HEAD:main
